@@ -66,6 +66,7 @@ GAMES = {
             r".*?\b(?:in\s+)?(?P<score>(?:\d+:)?\d{1,2}:\d{2}|(?:less\s+than\s+)?\d+\s+minutes?)\b"
         ),
         "tiempo": True,
+        "penalizacion": {"🟨": 30, "🟠": 20, "🟡": 10},
         "weblink": "https://cluesbysam.com/",
     },
     "metazooa": {
@@ -146,9 +147,16 @@ GAMES = {
         "mayor_es_mejor": True,
         "weblink": "https://dialed.gg/sound",
     },
-    "wordle_es": {
-        "nombre": "Wordle Español",
-        "regex": r"wordle(?:\s+espa[ñn]ol)?\D+(?P<puzzle>[\d.,]+)\s+[—–-]\s*(?P<score>[1-6X])/6",
-        "weblink": "",  # poné acá el link del sitio que usan
+    "geozee": {
+        "nombre": "Geozee",
+        "weblink": "https://geozee.earth",
+        "regex": r"Geozee\s+#(?P<puzzle>[\d.,]+)\D+?(?P<score>[\d.,]+)\s*/\s*(?P<max>\d[\d.,]*)",
+        "ratio": True,
+        "mayor_es_mejor": True,
+    },
+    "estimatle": {
+        "nombre": "Estimatle",
+        "weblink": "https://estimatle.com",
+        "regex": r"Estimatle\s+#(?P<puzzle>[\d.,]+)\D+(?P<score>[\d.,]+)\s*/\s*500",
     },
 }
