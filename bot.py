@@ -145,7 +145,7 @@ def learn_name(sender, name):
 
 
 def show(score, game=None):
-    """que texto mostrar para cada resultado. Si es un FAIL muestra X, si es de tipo TIEMPO pasa el score a formato hh:mm:ss o mm:ss, si no es nignuna de las dos devuelve str(score)"""
+    """que texto mostrar para cada resultado. Si es un FAIL muestra X, si es de tipo TIEMPO pasa el score a formato hh:mm:ss o mm:ss, si es RATIO genera el paso de decimal a porcentaje, si no es nignuna de las tres devuelve str(score)"""
     if score >= FAIL:
         return "X"
     if game and GAMES.get(game, {}).get("tiempo"):
