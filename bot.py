@@ -25,7 +25,7 @@ WAHA_API_KEY = os.getenv("WAHA_API_KEY", "")
 GROUP_ID = os.getenv("GROUP_ID", "")  # ej: 120363...@g.us ; vacío = cualquier grupo
 FAIL = 10**6  # puntaje interno de "no lo resolvió" (X); nunca gana medalla ni entra en rankings
 SUMMARY_TIME = os.getenv("SUMMARY_TIME", "23:58")  # HH:MM, hora de Argentina
-DAY_CUTOFF_HOUR = 2  # antes de esta hora cuenta como el día anterior
+DAY_CUTOFF_HOUR = os.getenv("DAY_CUTOFF_HOUR","2") # antes de esta hora cuenta como el día anterior
 MEDALS = ["🥇", "🥈", "🥉"]
 
 MONTHS = {
