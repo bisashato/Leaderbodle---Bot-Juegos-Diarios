@@ -65,9 +65,9 @@ en `async def webhook(req: Request):` debajo de
    `MSG: {'chat': '1203...@g.us', ...}`. Ese `chat` es el id del grupo.
 
 5. Poné ese id en `.env` (`GROUP_ID=1203...@g.us`) y reiniciá el bot.
-   Con `GROUP_ID` vacío el bot responde en cualquier grupo (y no manda el resumen diario).
+   Con `GROUP_ID` vacío, el bot responde en cualquier grupo (y no manda el resumen diario).
 
-Para desarrollo podés agregar `--reload` al comando de `uvicorn`; en producción no.
+Para desarrollo podés agregar `--reload` al comando de `uvicorn`; en producción no (a no ser que quieras que actualice el codigo automaticamente... pegriloso).
 
 ## Variables de entorno
 
@@ -124,6 +124,7 @@ Los ft comparten el puntaje y la medalla. Solo se puede hacer ft con alguien que
        "mayor_es_mejor": True,   # opcional: gana el puntaje más alto
        "tiempo": True,           # opcional: el score es un tiempo (mm:ss)
        "fecha": True,            # opcional: el puzzle es una fecha, se normaliza a AAAA-MM-DD
+       "ratio": True             # opcional: si no tiene el mismo máximo siempre, para comparar en histórico por % obtenido  
    }
    ```
    El regex necesita los grupos nombrados `(?P<puzzle>...)` y `(?P<score>...)`.
