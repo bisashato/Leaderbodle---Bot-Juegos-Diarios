@@ -14,6 +14,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from game_info import GAMES
 from peewee import SqliteDatabase, Model, CharField, IntegerField, FloatField, ForeignKeyField, fn, Case
+from playhouse.migrate import SqliteMigrator, migrate
 
 ADMIN = os.getenv("ADMIN_NAME", "el admin")
 TZ = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -88,6 +89,7 @@ class Result(Base):
     score = FloatField()  # FloatField: con IntegerField peewee trunca los decimales (85.5 -> 85)
     is_ft = IntegerField(default=0)
     ft_with = CharField(default="")
+    label = CharField(default="")  # texto a mostrar para juegos "ratio" (ej: "678/873"); vacío en el resto
 
     class Meta:
         table_name = "results"
@@ -95,6 +97,8 @@ class Result(Base):
 
 
 db.create_tables([Player, Result], safe=True)
+if "label" not in [c.name for c in db.get_columns("results")]:
+    migrate(SqliteMigrator(db).add_column("results", "label", CharField(default="", null=True)))
 # -----------------------------------------------------
 
 # ____________________________AUXILIARES________________________________________________
@@ -148,8 +152,27 @@ def show(score, game=None):
         h, rest = divmod(int(score), 3600)
         m, sec = divmod(rest, 60)
         return f"{h}:{m:02d}:{sec:02d}" if h else f"{m:02d}:{sec:02d}"
+    if game and GAMES.get(game, {}).get("ratio"):
+        return f"{score:.1%}"  # respaldo si no hay texto guardado: 0.7766 -> "77.7%"
     # FloatField devuelve 91.0 en vez de 91: se muestra sin ".0" si es entero
     return str(int(score)) if float(score).is_integer() else str(score)
+
+
+def show_result(score, game, label=None):
+    """Como show(), pero con el detalle entre paréntesis para los juegos que guardan un label:
+    - ratio:        "678/873 (77.7%)"        (el cociente es el que se usa para rankear)
+    - penalización: "03:34 (02:34 + 50 s)"  (el puntaje ya incluye la penalización)
+    label: el texto de la fila que se está mostrando. Si no se pasa (None), se busca el de otra fila con ese puntaje.
+    """
+    cfg = GAMES.get(game, {})
+    if score < FAIL and (cfg.get("ratio") or cfg.get("penalizacion")):
+        if label is None:
+            label = Result.select(Result.label).where((Result.game == game) & (Result.score == score)).scalar()
+        if label:
+            if cfg.get("ratio"):
+                return f"{label} ({score:.1%})"
+            return f"{show(score, game)} ({label})"
+    return show(score, game)
 
 
 def find_player(token):
@@ -220,6 +243,16 @@ def parse_game(text):
             score = parse_score(m.group("score"))  # sirve porque en cada regex definimos los parentesis con nombre
             if score is None:
                 return None  # el juego se reconoció pero el puntaje no se entiende
+            if g.get(
+                "ratio"
+            ):  # juegos como "678/873": se rankea por score/max (menos es mejor si el score es un puesto)
+                maximo = parse_score(m.group("max"))
+                if not maximo:
+                    return None
+                score = round(score / maximo, 6)
+            penalizacion = g.get("penalizacion")  # ej. {"🟨": 30, "🟡": 10}: segundos que se suman por cada emoji
+            if penalizacion and score < FAIL:
+                score += sum(segundos * text.count(emoji) for emoji, segundos in penalizacion.items())
             puzzle = re.sub(
                 r"[.,]", "", m.group("puzzle")
             )  # re.sub  reemplaza un texto por un patron dehun re.sub(busqueda, reemplazo, texto). Reemplazar por "" es igual a borrar.
@@ -229,6 +262,24 @@ def parse_game(text):
                 )  # y si el puzzle viene en forma de fecha se normalliza.
             return key, puzzle, score
     return None
+
+
+def make_label(key, text):
+    """Texto extra que se guarda para mostrar después. Vacío para los juegos comunes.
+    - ratio:        "678/873"
+    - penalización: "02:34 + 50 s" (tiempo del juego + segundos sumados) o "sin penalización"."""
+    g = GAMES[key]
+    m = re.search(g["regex"], text, re.I | re.S)
+    if not m:
+        return ""
+    if g.get("ratio"):
+        return f"{m.group('score')}/{m.group('max')}"
+    if g.get("penalizacion"):
+        segundos = sum(s * text.count(emoji) for emoji, s in g["penalizacion"].items())
+        if segundos == 0:
+            return "sin penalización"
+        return f"{m.group('score')} + {segundos} s"
+    return ""
 
 
 def medal_map(scores, higher_better=False):
@@ -304,6 +355,7 @@ def handle_result(sender, name, text, mentions):
     is_ft = 1 if partners else 0
     group = [me] + list(partners.values())
 
+    label = make_label(game, text)
     prev_global = best_score(game)  # antes de insertar nada
     prev_personal = {}
     inserted = []
@@ -314,7 +366,7 @@ def handle_result(sender, name, text, mentions):
             player=p,
             game=game,
             puzzle=puzzle,
-            defaults={"day": day, "score": score, "is_ft": is_ft, "ft_with": others},
+            defaults={"day": day, "score": score, "is_ft": is_ft, "ft_with": others, "label": label},
         )
         if creado:
             inserted.append(p)
@@ -334,14 +386,14 @@ def handle_result(sender, name, text, mentions):
         if is_better(score, prev_global, game):
             msgs.append(
                 f"🏆 ¡Nuevo record global en {gname}!\n De {unir([p.name for p in inserted])} "
-                f"con {show(score, game)} (antes: {show(prev_global, game)})."
+                f"con {show_result(score, game, label)} (antes: {show_result(prev_global, game)})."
             )
         else:
             for p in inserted:
                 if is_better(score, prev_personal[p.id], game):
                     msgs.append(
-                        f"⭐ ¡Nuevo record personal de {p.name} en {gname}: {show(score, game)}! "
-                        f"(antes: {show(prev_personal[p.id], game)})"
+                        f"⭐ ¡Nuevo record personal de {p.name} en {gname}: {show_result(score, game, label)}! "
+                        f"(antes: {show_result(prev_personal[p.id], game)})"
                     )
     # match: >=2 personas, mismo puntaje, sin ft, y no es un fallo
     if not is_ft and score < FAIL:
@@ -352,7 +404,8 @@ def handle_result(sender, name, text, mentions):
         )
         if len(same) >= 2:
             msgs.append(
-                f"🎯 ¡MATCH en {gname}! " f"{' y '.join(r.player.name for r in same)} sacaron {show(score, game)}."
+                f"🎯 ¡MATCH en {gname}! "
+                f"{' y '.join(r.player.name for r in same)} sacaron {show_result(score, game, label)}."
             )
     return "\n".join(msgs) or None
 
@@ -454,7 +507,7 @@ def cmd_resumen(day=None, game=None):
             por_puntaje.setdefault(r.score, []).append(r)
         for puntaje, grupo in por_puntaje.items():
             medal = medals.get(puntaje, "▫️")
-            out.append(f"{medal} {linea_de_empate(grupo)}: {show(puntaje, game)}")
+            out.append(f"{medal} {linea_de_empate(grupo)}: {show_result(puntaje, game, grupo[0].label or "")}")
     return "\n".join(out)
 
 
@@ -483,7 +536,7 @@ def cmd_resumen_historico(game=None):
             por_puntaje.setdefault(r.score, []).append(r)
         for puntaje, grupo in por_puntaje.items():
             medal = medals.get(puntaje, "▫️")
-            out.append(f"{medal} {linea_de_empate(grupo)}: {show(puntaje, game)}")
+            out.append(f"{medal} {linea_de_empate(grupo)}: {show_result(puntaje, game, grupo[0].label or "")}")
     return "\n".join(out)
 
 
@@ -537,7 +590,7 @@ def cmd_stats(sender, arg):
         validos = [r.score for r in filas if r.game == g and r.score < FAIL]
         if validos:
             best = max(validos) if higher_is_better(g) else min(validos)
-            records.append(f"{GAMES[g]['nombre']} {show(best, g)}")
+            records.append(f"{GAMES[g]['nombre']} {show_result(best, g)}")
 
     out = [
         f"👤 *{p.name}*",
